@@ -7,7 +7,7 @@ const enc = new TextEncoder();
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export const STYLE = `body { margin: 0 0.4em; line-height: 1.45; }
-p { margin: 0.55em 0; text-indent: 0; }
+p { margin: 0.55em 0; text-indent: 0; text-align: justify; -webkit-hyphens: auto; hyphens: auto; }
 body.indented p { margin: 0; text-indent: 1.3em; }
 body.indented p.ni, p.li { text-indent: 0; }
 p.li { margin: 0.3em 0 0.3em 1.3em; text-indent: -1.3em; }
