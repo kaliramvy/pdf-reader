@@ -1,13 +1,12 @@
 // png.js: small PNG files for black-and-white print (text, formulas, line drawings):
 // grey only, in 16 shades, far smaller than the browser's own colour PNGs.
-// Also the checksum PNG and ZIP files both use.
 
 const CRC = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
   return t;
 })();
-export function crc32(b) {
+function crc32(b) {
   let c = 0xFFFFFFFF;
   for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
   return (c ^ 0xFFFFFFFF) >>> 0;
