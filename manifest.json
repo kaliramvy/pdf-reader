@@ -1,6 +1,6 @@
 {
-  "name": "PDF to EPUB",
-  "short_name": "PDF to EPUB",
+  "name": "PDF Reader",
+  "short_name": "PDF Reader",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
