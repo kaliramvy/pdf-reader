@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF to EPUB</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#fafbfc">
 <style>
   body { margin: 0; font: 18px/1.45 system-ui, sans-serif; color: #1f2328; background: #fafbfc; }
   main { max-width: 34em; margin: 12vh auto 0; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
@@ -25,5 +29,6 @@
   <div id="status"></div>
 </main>
 <script type="module" src="app.js"></script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
