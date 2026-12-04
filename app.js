@@ -2,9 +2,9 @@
 // its words and pictures (prep.js); the book is kept in the app (IndexedDB) and opens
 // again where you stopped.
 
-import { openPdf, readOutline } from './read.js';
+import { openPdf, readOutline, renderPage } from './read.js';
 import { prepPage, edgeRun } from './prep.js';
-import { openBook, closeBook } from './reader.js';
+import { openBook, closeBook, fullScreen } from './reader.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,9 +13,19 @@ const breathe = () => new Promise((ok) => { const c = new MessageChannel(); c.po
 
 function status(text, frac) {
   $('status').textContent = text;
-  $('bar').style.visibility = frac == null ? 'hidden' : 'visible';
+  $('bar').style.display = frac == null ? 'none' : 'block';
   if (frac != null) $('bar').firstElementChild.style.width = `${Math.round(frac * 100)}%`;
 }
+
+// dark or light, everywhere (the reader shows its pages inverted)
+function setTheme(dark) {
+  document.body.classList.toggle('dark', dark);
+  localStorage.setItem('reader:dark', dark ? '1' : '');
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#121212' : '#fafbfc';
+  for (const b of document.querySelectorAll('.theme')) b.textContent = dark ? 'Light' : 'Dark';
+}
+setTheme(!!localStorage.getItem('reader:dark'));
+for (const b of document.querySelectorAll('.theme')) b.onclick = () => setTheme(!document.body.classList.contains('dark'));
 
 // ---------- the books kept in the app ----------
 
@@ -35,12 +45,41 @@ async function store(name, mode, f) {
 const pagesOf = (key) => (from, to) => store('pages', 'readonly', (s) => s.getAll(IDBKeyRange.bound([key, from], [key, to - 1])));
 const lastRead = (key) => JSON.parse(localStorage.getItem('reader:pos:' + key) || '{}').t || 0;
 
+// a book's cover: its first page, drawn small when it was prepared (a book prepared
+// before covers were kept: its first page's own picture, or that page's biggest picture)
+async function coverOf(rec) {
+  if (rec.cover) return rec.cover;
+  const pg = await store('pages', 'readonly', (s) => s.get([rec.key, 1]));
+  if (!pg) return null;
+  if (pg.img) return pg.img;
+  const area = (it) => (it.x1 - it.x0) * (it.y1 - it.y0);
+  return pg.items.filter((it) => it.t === 'pic').sort((a, b) => area(b) - area(a))[0]?.img || null;
+}
+
+let coverUrls = [];
 async function shelf() {
-  const keys = await store('books', 'readonly', (s) => s.getAllKeys());
-  keys.sort((a, b) => lastRead(b) - lastRead(a));
-  $('books').replaceChildren(...keys.map((key) => {
+  const recs = await store('books', 'readonly', (s) => s.getAll());
+  recs.sort((a, b) => lastRead(b.key) - lastRead(a.key));
+  const covers = await Promise.all(recs.map(coverOf));
+  for (const u of coverUrls) URL.revokeObjectURL(u);
+  coverUrls = [];
+  $('books').replaceChildren(...recs.map(({ key }, i) => {
     const li = document.createElement('li'), read = document.createElement('button'), drop = document.createElement('button');
-    read.className = 'read'; read.textContent = key; read.onclick = () => open(key);
+    read.className = 'read';
+    if (covers[i]) {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(covers[i]); img.alt = '';
+      coverUrls.push(img.src);
+      read.append(img);
+    } else {
+      const blank = document.createElement('span');
+      blank.className = 'blank'; blank.textContent = key;
+      read.append(blank);
+    }
+    const name = document.createElement('span');
+    name.className = 'name'; name.textContent = key;
+    read.append(name);
+    read.onclick = () => { fullScreen(true); open(key); };
     drop.className = 'drop'; drop.textContent = '×'; drop.title = 'Remove';
     drop.onclick = async () => {
       if (!confirm(`Remove “${key}” from the app?`)) return;
@@ -52,7 +91,7 @@ async function shelf() {
     li.append(read, drop);
     return li;
   }));
-  return keys;
+  return recs.map((r) => r.key);
 }
 
 async function open(key) {
@@ -69,6 +108,7 @@ async function open(key) {
 
 addEventListener('popstate', () => {
   if (!document.body.classList.contains('reading')) return;
+  fullScreen(false);
   closeBook();
   document.body.classList.remove('reading');
   shelf();
@@ -83,11 +123,13 @@ $('file').addEventListener('change', async () => {
   const key = file.name.replace(/\.pdf$/i, '');
   if (await store('books', 'readonly', (s) => s.count(key))) return open(key);
   $('file').disabled = true;
+  $('open').classList.add('busy');
   let lock = null, doc = null;
   try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
   try {
     status('Opening…', 0);
     doc = await openPdf(new Uint8Array(await file.arrayBuffer()));
+    const cover = await firstPage(doc);
     const N = doc.numPages, sizes = [], firsts = [], lasts = [];
     for (let n = 1; n <= N; n++) {
       const pg = await prepPage(doc, n);
@@ -103,7 +145,7 @@ $('file').addEventListener('change', async () => {
     const outline = (await readOutline(doc)).map((o) => ({ title: o.title, level: o.level, page: o.page + 1 }));
     const labels = await doc.getPageLabels().catch(() => null);
     await store('books', 'readwrite', (s) => s.put({
-      key, pages: N, body: sizes[sizes.length >> 1] || 11, labels, outline,
+      key, pages: N, body: sizes[sizes.length >> 1] || 11, labels, outline, cover,
       head: repeated(firsts, N), foot: repeated(lasts, N), chapters: chapters(outline, N),
     }));
     navigator.storage?.persist?.();
@@ -117,8 +159,16 @@ $('file').addEventListener('change', async () => {
     lock?.release?.();
     doc?.loadingTask?.destroy();
     $('file').disabled = false;
+    $('open').classList.remove('busy');
   }
 });
+
+// the book's first page, drawn small: its cover on the books page
+async function firstPage(doc) {
+  const page = await doc.getPage(1);
+  const shot = await renderPage(page, 360 / page.getViewport({ scale: 1 }).width, { x0: 0, top: 0, x1: 1e6, bot: 1e6 });
+  return new Promise((ok) => shot.canvas.toBlob(ok, 'image/jpeg', 0.85));
+}
 
 // the height (points) where many pages have their first (or last) piece: a running head
 // or page number, left out when reading

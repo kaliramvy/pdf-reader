@@ -32,6 +32,13 @@ document.head.appendChild(css);
 
 const f = (v) => Math.round(v * 1000) / 1000;
 
+// Reading fills the whole screen; the phone's own bars come back with ours (a tap in the
+// middle) and go again with them. (Only from a tap: the browser allows it then.)
+export function fullScreen(on) {
+  if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
 // the width of a space in the page's font (em): word spacing adds the rest of the printed gap
 const SPACE = (() => {
   const c = document.createElement('canvas').getContext('2d');
@@ -152,7 +159,7 @@ function layout() {
     columnWidth: `${W - 2 * side}px`, columnGap: `${2 * side}px`, fontSize: `${size}px`,
   });
   flow.style.setProperty('--h', `${H - top - bottom - 8}px`);
-  at.W = W;
+  at.W = W; at.H = H;
   pieces = [...flow.querySelectorAll('.w, .pic')];
   const last = flow.lastElementChild;
   at.pages = Math.max(1, Math.ceil((flow.scrollWidth - 2) / W), last ? pageOf(last.getBoundingClientRect().right - 1) + 1 : 1);
@@ -216,14 +223,14 @@ function contents() {
   const rec = book.rec, list = $('toc');
   const close = document.createElement('button');
   close.textContent = '× Close'; close.className = 'close';
-  close.onclick = () => ui('toc-on', false);
+  close.onclick = () => { ui('toc-on', false); fullScreen(true); };
   const here = rec.chapters[at.c];
   const rows = (rec.outline.length ? rec.outline : rec.chapters.map((c) => ({ title: c.title, level: 1, page: c.from }))).map((t) => {
     const b = document.createElement('button');
     b.textContent = t.title || '·';
     b.style.paddingLeft = `${1 + (t.level - 1) * 1.2}em`;
     if (t.page >= here.from && t.page < here.to) b.className = 'here';
-    b.onclick = () => { ui('toc-on', false); go(t.page); };
+    b.onclick = () => { ui('toc-on', false); fullScreen(true); go(t.page); };
     return b;
   });
   list.replaceChildren(close, ...rows);
@@ -249,11 +256,11 @@ $('page').addEventListener('pointerup', (e) => {
   if (!down || !book) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
   down = null;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return turn(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { fullScreen(true); return turn(dx < 0 ? 1 : -1); }
   if (Math.hypot(dx, dy) > 12) return;
-  if ($('reader').classList.contains('menu-on')) return ui('menu-on', false);
+  if ($('reader').classList.contains('menu-on')) { ui('menu-on', false); fullScreen(true); return; }
   const x = e.clientX / $('page').clientWidth;
-  if (x < 0.3) turn(-1); else if (x > 0.7) turn(1); else ui('menu-on', true);
+  if (x < 0.3) { fullScreen(true); turn(-1); } else if (x > 0.7) { fullScreen(true); turn(1); } else { ui('menu-on', true); fullScreen(false); }
 });
 addEventListener('keydown', (e) => {
   if (!book || $('reader').classList.contains('toc-on')) return;
@@ -263,9 +270,17 @@ addEventListener('keydown', (e) => {
 let timer = 0;
 addEventListener('resize', () => {
   clearTimeout(timer);
-  timer = setTimeout(() => { if (book && !busy) { const i0 = at.i; layout(); show(pageOfPiece(i0), i0); } }, 150);
+  timer = setTimeout(() => {
+    if (!book || busy) return;
+    // (the phone's bars coming back only cover the page's foot for a while: the pages stay as they are)
+    const p = $('page');
+    if (p.clientWidth === at.W && p.clientHeight <= at.H) return;
+    const i0 = at.i;
+    layout();
+    show(pageOfPiece(i0), i0);
+  }, 150);
 });
-$('back').onclick = () => history.back();
+$('back').onclick = () => { fullScreen(false); history.back(); };
 $('contents').onclick = () => contents();
 $('smaller').onclick = () => resize(-1);
 $('bigger').onclick = () => resize(1);
