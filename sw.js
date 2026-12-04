@@ -3,7 +3,7 @@
 // Without internet: uses the saved copy.
 const CACHE = 'pdf-to-epub';
 const FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
-  'app.js', 'read.js', 'layout.js', 'book.js', 'epub.js', 'png.js',
+  'app.js', 'read.js', 'prep.js', 'reader.js', 'png.js',
   'pdfjs/pdf.mjs', 'pdfjs/pdf.worker.min.mjs'];
 
 self.addEventListener('install', e => {

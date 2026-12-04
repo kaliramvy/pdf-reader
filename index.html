@@ -10,24 +10,52 @@
 <meta name="theme-color" content="#fafbfc">
 <style>
   body { margin: 0; font: 18px/1.45 system-ui, sans-serif; color: #1f2328; background: #fafbfc; }
-  main { max-width: 34em; margin: 12vh auto 0; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
+  main { max-width: 34em; margin: 10vh auto 0; padding: 0 20px; display: flex; flex-direction: column; gap: 18px; }
   h1 { font-size: 24px; margin: 0; }
   input[type=file] { font: inherit; padding: 14px; border: 1px solid #d8dde3; border-radius: 10px; background: #fff; }
-  button { font: inherit; padding: 14px; border-radius: 10px; border: 0; background: #2f6fdb; color: #fff; }
-  button:disabled { opacity: 0.45; }
   #bar { height: 6px; background: #eef1f4; border-radius: 3px; overflow: hidden; visibility: hidden; }
   #bar div { height: 100%; width: 0; background: #2f6fdb; transition: width 0.2s; }
   #status { color: #57606a; min-height: 1.5em; }
+  #books { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  #books li { display: flex; gap: 8px; }
+  #books button { font: inherit; padding: 14px; border-radius: 10px; border: 1px solid #d8dde3; background: #fff; color: inherit; }
+  #books .read { flex: 1; text-align: left; }
+  #books .drop { color: #8b949e; }
+
+  #reader { display: none; position: fixed; inset: 0; background: #fff; }
+  body.reading main { display: none; }
+  body.reading #reader { display: block; }
+  #page { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+  #foot { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 13px; color: #8b949e; pointer-events: none; }
+  #menu { display: none; position: absolute; top: 0; left: 0; right: 0; gap: 8px; padding: 8px; background: #fafbfc; border-bottom: 1px solid #d8dde3; }
+  #reader.menu-on #menu { display: flex; }
+  #menu button { font: inherit; padding: 10px 14px; border: 0; border-radius: 8px; background: #eef1f4; color: inherit; }
+  #menu .gap { flex: 1; }
+  #toc { display: none; position: absolute; inset: 0; overflow: auto; background: #fff; flex-direction: column; }
+  #reader.toc-on #toc { display: flex; }
+  #toc button { font: inherit; text-align: left; padding: 12px 16px; border: 0; border-bottom: 1px solid #eef1f4; background: none; color: inherit; }
+  #toc .here { font-weight: 600; }
+  #toc .close { color: #57606a; }
 </style>
+<style id="sprites"></style>
 </head>
 <body>
 <main>
-  <h1>PDF to EPUB</h1>
+  <h1>Books</h1>
   <input id="file" type="file" accept="application/pdf,.pdf">
-  <button id="go" disabled>Convert</button>
   <div id="bar"><div></div></div>
   <div id="status"></div>
+  <ul id="books"></ul>
 </main>
+<div id="reader">
+  <div id="page"><div id="flow" lang="en"></div></div>
+  <div id="foot"></div>
+  <div id="menu">
+    <button id="back">‹ Books</button><button id="contents">Contents</button>
+    <span class="gap"></span><button id="smaller">A−</button><button id="bigger">A+</button>
+  </div>
+  <div id="toc"></div>
+</div>
 <script type="module" src="app.js"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
 </body>

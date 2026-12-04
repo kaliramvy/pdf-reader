@@ -1,8 +1,10 @@
-// app.js: the screen. Pick a PDF, press Convert, the EPUB is saved (to Downloads).
+// app.js: the screen. Open a PDF and read it. The first time, each page is cut into
+// its words and pictures (prep.js); the book is kept in the app (IndexedDB) and opens
+// again where you stopped.
 
-import { openPdf } from './read.js';
-import { convert } from './book.js';
-import { makeEpub } from './epub.js';
+import { openPdf, readOutline } from './read.js';
+import { prepPage, edgeRun } from './prep.js';
+import { openBook, closeBook } from './reader.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -15,53 +17,134 @@ function status(text, frac) {
   if (frac != null) $('bar').firstElementChild.style.width = `${Math.round(frac * 100)}%`;
 }
 
-$('file').addEventListener('change', () => { $('go').disabled = !$('file').files[0]; status(''); });
+// ---------- the books kept in the app ----------
 
-$('go').addEventListener('click', async () => {
+const db = new Promise((ok, no) => {
+  const r = indexedDB.open('pdf-reader', 1);
+  r.onupgradeneeded = () => {
+    r.result.createObjectStore('books', { keyPath: 'key' });
+    r.result.createObjectStore('pages', { keyPath: ['key', 'n'] });
+  };
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => no(r.error);
+});
+async function store(name, mode, f) {
+  const t = (await db).transaction(name, mode), q = f(t.objectStore(name));
+  return new Promise((ok, no) => { t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); });
+}
+const pagesOf = (key) => (from, to) => store('pages', 'readonly', (s) => s.getAll(IDBKeyRange.bound([key, from], [key, to - 1])));
+const lastRead = (key) => JSON.parse(localStorage.getItem('reader:pos:' + key) || '{}').t || 0;
+
+async function shelf() {
+  const keys = await store('books', 'readonly', (s) => s.getAllKeys());
+  keys.sort((a, b) => lastRead(b) - lastRead(a));
+  $('books').replaceChildren(...keys.map((key) => {
+    const li = document.createElement('li'), read = document.createElement('button'), drop = document.createElement('button');
+    read.className = 'read'; read.textContent = key; read.onclick = () => open(key);
+    drop.className = 'drop'; drop.textContent = '×'; drop.title = 'Remove';
+    drop.onclick = async () => {
+      if (!confirm(`Remove “${key}” from the app?`)) return;
+      await store('books', 'readwrite', (s) => s.delete(key));
+      await store('pages', 'readwrite', (s) => s.delete(IDBKeyRange.bound([key, 0], [key, Infinity])));
+      localStorage.removeItem('reader:pos:' + key);
+      shelf();
+    };
+    li.append(read, drop);
+    return li;
+  }));
+  return keys;
+}
+
+async function open(key) {
+  const rec = await store('books', 'readonly', (s) => s.get(key));
+  if (!rec) return shelf();
+  history.pushState({ reading: key }, '');
+  document.body.classList.add('reading');
+  try { await openBook(rec, pagesOf(key)); } catch (e) {
+    console.error(e);
+    history.back();
+    status(`Could not open this book: ${e.message || e}`);
+  }
+}
+
+addEventListener('popstate', () => {
+  if (!document.body.classList.contains('reading')) return;
+  closeBook();
+  document.body.classList.remove('reading');
+  shelf();
+});
+
+// ---------- opening a PDF ----------
+
+$('file').addEventListener('change', async () => {
   const file = $('file').files[0];
+  $('file').value = '';
   if (!file) return;
-  const name = file.name.replace(/\.pdf$/i, '');
-  $('go').disabled = true;
+  const key = file.name.replace(/\.pdf$/i, '');
+  if (await store('books', 'readonly', (s) => s.count(key))) return open(key);
+  $('file').disabled = true;
   let lock = null, doc = null;
   try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
   try {
     status('Opening…', 0);
     doc = await openPdf(new Uint8Array(await file.arrayBuffer()));
-    let shown = 0, stage = '';
-    const book = await convert(doc, async (what, frac) => {
-      if (what !== stage || frac - shown >= 0.005 || frac === 1) { status(`${what}…`, frac); shown = frac; stage = what; }
+    const N = doc.numPages, sizes = [], firsts = [], lasts = [];
+    for (let n = 1; n <= N; n++) {
+      const pg = await prepPage(doc, n);
+      await store('pages', 'readwrite', (s) => s.put({ key, ...pg }));
+      if (pg.items.some((it) => it.t === 'p')) sizes.push(pg.body);
+      // small pieces at the top or foot set apart from the rest: maybe a running head or foot
+      if (edgeRun(pg.items, pg.body, false)) firsts.push(pg.items[0].y0);
+      if (edgeRun(pg.items, pg.body, true)) lasts.push(pg.items[pg.items.length - 1].y1);
+      status('Preparing the book…', n / N);
       await breathe();
-    });
-    if (!book.title) book.title = name;
-    const epub = await makeEpub(book, await cover(doc));
-    save(epub, `${name}.epub`);
-    status(`Saved ${name}.epub`);
+    }
+    sizes.sort((a, b) => a - b);
+    const outline = (await readOutline(doc)).map((o) => ({ title: o.title, level: o.level, page: o.page + 1 }));
+    const labels = await doc.getPageLabels().catch(() => null);
+    await store('books', 'readwrite', (s) => s.put({
+      key, pages: N, body: sizes[sizes.length >> 1] || 11, labels, outline,
+      head: repeated(firsts, N), foot: repeated(lasts, N), chapters: chapters(outline, N),
+    }));
+    navigator.storage?.persist?.();
+    status('');
+    open(key);
   } catch (e) {
     console.error(e);
-    status(`Could not convert this PDF: ${e.message || e}`);
+    status(`Could not open this PDF: ${e.message || e}`);
+    await store('pages', 'readwrite', (s) => s.delete(IDBKeyRange.bound([key, 0], [key, Infinity]))).catch(() => {});
   } finally {
     lock?.release?.();
     doc?.loadingTask?.destroy();
-    $('go').disabled = false;
+    $('file').disabled = false;
   }
 });
 
-// the first page, as the book's cover picture
-async function cover(doc) {
-  const page = await doc.getPage(1);
-  const vp = page.getViewport({ scale: Math.min(3, 900 / page.getViewport({ scale: 1 }).width) });
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvasContext: ctx, viewport: vp }).promise;
-  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+// the height (points) where many pages have their first (or last) piece: a running head
+// or page number, left out when reading
+function repeated(ys, N) {
+  const count = new Map();
+  for (const y of ys) { const r = Math.round(y); count.set(r, (count.get(r) || 0) + 1); }
+  let best = null, most = 0;
+  for (const [y, k] of count) {
+    const near = k + (count.get(y - 1) || 0) + (count.get(y + 1) || 0);
+    if (near > most) { most = near; best = y; }
+  }
+  return most >= Math.max(3, 0.25 * N) ? best : null;
 }
 
-function save(blob, fileName) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = fileName;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+// chapters: from the bookmarks (the first level that has at least three), else every 20 pages
+function chapters(outline, N) {
+  let level = 1;
+  while (level < 3 && outline.filter((o) => o.level <= level).length < 3) level++;
+  const starts = [...new Set(outline.filter((o) => o.level <= level).map((o) => o.page))].filter((p) => p >= 1 && p <= N).sort((a, b) => a - b);
+  if (!starts.length) for (let p = 1; p <= N; p += 20) starts.push(p);
+  if (starts[0] !== 1) starts.unshift(1);
+  const title = (p) => outline.find((o) => o.page === p)?.title || '';
+  return starts.map((p, i) => ({ from: p, to: starts[i + 1] || N + 1, title: title(p) }));
 }
+
+// ---------- start: back to the book you were reading ----------
+
+history.replaceState(null, '');
+shelf().then((keys) => { if (keys[0] && lastRead(keys[0])) open(keys[0]); });
