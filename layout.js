@@ -860,8 +860,9 @@ function buildBlocks(units, frame, book, out) {
     const bigger = em >= body * 1.12;
     const standalone = gap > 0.5 * em || !prev;
     const short = r.text.split(' ').length <= 14 && r.x1 < right - 2 * em;
-    const headingLike = r.chars > 0 && r.chars <= 160 &&
-      (bigger || ((r.bold || r.italic && em >= body * 1.02) && em >= body * 0.95 && standalone && short && !ENDS.test(r.text) && !BULLET_START.test(r.text)));
+    // (a line starting with a bullet is a list item, however big: it stays a line of its own)
+    const headingLike = r.chars > 0 && r.chars <= 160 && !BULLET_START.test(r.text) &&
+      (bigger || ((r.bold || r.italic && em >= body * 1.02) && em >= body * 0.95 && standalone && short && !ENDS.test(r.text)));
     if (headingLike) {
       const last = out.blocks[out.blocks.length - 1];
       const same = last && last.type === 'h' && prev && last.key === styleKey(r) && gap < 1.0 * em;
@@ -1039,13 +1040,13 @@ const twoLevels = (g) => g.some((a) => a.shift && g.some((b) => b.shift === a.sh
 // Not roots, sums, integrals or big brackets, not a symbol font's letters (Symbol's
 // "a" is α), and not a piece with a smaller letter or one off its line: an index or a
 // power the text list glued to its letter ("rt" for rₜ).
-const SAFE = /^[\sA-Za-z0-9Α-Ωα-ωϐϑϕϖϰϱϵ.,;:!?'′″()[\]{}|+\-−=<>≤≥≠≈≡∼≃∝±∓×÷·⋅∗∞∂∇∈∉⊂⊆⊃⊇∪∩→←↔⇒⇔∀∃…⋯%$£/]*$/;
+const SAFE = /^[\sA-Za-z0-9Α-Ωα-ωϐϑϕϖϰϱϵ.,;:!?'′″()[\]{}|+\-−=<>≤≥≠≈≡∼≃∝±∓×÷·⋅•∗∞∂∇∈∉⊂⊆⊃⊇∪∩→←↔⇒⇔∀∃…⋯%$£/]*$/;
 function textOk(it, gfx, fontOf) {
   if (it.big || it.garbage || !SAFE.test(it.s)) return false;
   if (/symbol|dingbat|wingding|zapf/i.test(fontOf(it.font).name) && /[A-Za-z]/.test(it.s)) return false;
   // (pdf.js may glue the words after an index to it, "α" "0 is a", and may put a space
-  // between a maths font's letters, "QF M onth")
-  if ((it.shift || it.mathFont) && /\S\s+\S/.test(it.s)) return false;
+  // between a maths font's letters, "QF M onth"; a maths font's ". . ." is fine)
+  if (it.shift ? /\S\s+\S/.test(it.s) : it.mathFont && /[A-Za-z0-9]\s+[A-Za-z0-9]/.test(it.s)) return false;
   if (ruled(it, gfx)) return false;
   if (it.shift) return true;
   // (one letter alone hides nothing: a glued index is a second letter)

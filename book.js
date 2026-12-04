@@ -257,7 +257,11 @@ function chapterHtml(c, o) {
       out.push(`<h${lv}${id} style="${style}">${runsHtml(b.runs, b.page, marks, o)}</h${lv}>`);
     } else if (b.type === 'p') {
       const cls = [b.bullet ? 'li' : '', b.indent || !o.indented ? '' : 'ni'].filter(Boolean).join(' ');
-      out.push(`<p${id}${cls ? ` class="${cls}"` : ''}${size ? ` style="${size}"` : ''}>${runsHtml(b.runs, b.page, marks, o)}</p>`);
+      let html = runsHtml(b.runs, b.page, marks, o);
+      // (the gap after a list's mark stays as wide in every item: justifying stretches
+      // ordinary spaces only, not an en space)
+      if (b.bullet) html = html.replace(/^((?:<[^>]+>)*(?:[^\s<]{1,4}|<img[^>]*>))\s+/, '$1 ');
+      out.push(`<p${id}${cls ? ` class="${cls}"` : ''}${size ? ` style="${size}"` : ''}>${html}</p>`);
     } else if (b.type === 'code') {
       out.push(`<pre${id}${size ? ` style="${size}"` : ''}>${esc(codeText(b.rows))}</pre>`);
     } else if (b.type === 'pic') {
