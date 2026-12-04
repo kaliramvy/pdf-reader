@@ -79,7 +79,7 @@ async function shelf() {
     const name = document.createElement('span');
     name.className = 'name'; name.textContent = key;
     read.append(name);
-    read.onclick = () => { fullScreen(true); open(key); };
+    read.onclick = () => { fullScreen(); open(key); };
     drop.className = 'drop'; drop.textContent = '×'; drop.title = 'Remove';
     drop.onclick = async () => {
       if (!confirm(`Remove “${key}” from the app?`)) return;
@@ -108,7 +108,6 @@ async function open(key) {
 
 addEventListener('popstate', () => {
   if (!document.body.classList.contains('reading')) return;
-  fullScreen(false);
   closeBook();
   document.body.classList.remove('reading');
   shelf();

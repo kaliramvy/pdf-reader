@@ -3,7 +3,7 @@
   "short_name": "PDF to EPUB",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#fafbfc",
   "theme_color": "#fafbfc",
   "icons": [

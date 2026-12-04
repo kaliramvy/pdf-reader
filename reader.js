@@ -26,17 +26,18 @@ css.textContent = `
 #flow .sp { display: inline-block; max-width: 100%; }
 #flow .nw { white-space: nowrap; }
 #flow div.pic { margin: 0.3em 0; text-align: center; break-inside: avoid; }
-#flow div.pic img { max-width: 100%; max-height: var(--h); object-fit: contain; vertical-align: top; }
+#flow div.pic img { max-width: 100%; max-height: calc(var(--h) - 0.8em); object-fit: contain; vertical-align: top; }
 `;
 document.head.appendChild(css);
 
 const f = (v) => Math.round(v * 1000) / 1000;
 
-// Reading fills the whole screen; the phone's own bars come back with ours (a tap in the
-// middle) and go again with them. (Only from a tap: the browser allows it then.)
-export function fullScreen(on) {
-  if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
-  if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+// Reading fills the whole screen. The installed app starts so (its manifest); in a browser
+// tab the first tap asks for it, once, and it stays (the browser tells how to leave it each
+// time it is asked). (Only from a tap: the browser allows it then.)
+export function fullScreen() {
+  if (matchMedia('(display-mode: fullscreen)').matches || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
 }
 
 // the width of a space in the page's font (em): word spacing adds the rest of the printed gap
@@ -153,12 +154,12 @@ const near = (y, at) => at != null && Math.abs(y - at) <= 2;
 function layout() {
   const page = $('page'), flow = $('flow');
   const W = page.clientWidth, H = page.clientHeight;
-  const side = Math.round(Math.max(14, W * 0.04)), top = 18, bottom = 30;
+  const side = 0, top = 0, bottom = 0;   // (no margins: the text runs to the screen's edges)
   Object.assign(flow.style, {
     left: `${side}px`, top: `${top}px`, width: `${W - 2 * side}px`, height: `${H - top - bottom}px`,
     columnWidth: `${W - 2 * side}px`, columnGap: `${2 * side}px`, fontSize: `${size}px`,
   });
-  flow.style.setProperty('--h', `${H - top - bottom - 8}px`);
+  flow.style.setProperty('--h', `${H - top - bottom}px`);
   at.W = W; at.H = H;
   pieces = [...flow.querySelectorAll('.w, .pic')];
   const last = flow.lastElementChild;
@@ -191,7 +192,7 @@ function show(k, anchor) {
   $('page').scrollLeft = 0;
   at.i = anchor ?? firstPiece(at.k);
   const m = marks.filter((x) => x.page <= at.k).pop();
-  $('foot').textContent = m ? m.label : '';
+  $('foot').textContent = m ? `p. ${m.label}` : '';   // (the printed page, shown in the bar)
   localStorage.setItem('reader:pos:' + book.key, JSON.stringify({ c: at.c, i: at.i, t: Date.now() }));
 }
 
@@ -223,14 +224,14 @@ function contents() {
   const rec = book.rec, list = $('toc');
   const close = document.createElement('button');
   close.textContent = '× Close'; close.className = 'close';
-  close.onclick = () => { ui('toc-on', false); fullScreen(true); };
+  close.onclick = () => ui('toc-on', false);
   const here = rec.chapters[at.c];
   const rows = (rec.outline.length ? rec.outline : rec.chapters.map((c) => ({ title: c.title, level: 1, page: c.from }))).map((t) => {
     const b = document.createElement('button');
     b.textContent = t.title || '·';
     b.style.paddingLeft = `${1 + (t.level - 1) * 1.2}em`;
     if (t.page >= here.from && t.page < here.to) b.className = 'here';
-    b.onclick = () => { ui('toc-on', false); fullScreen(true); go(t.page); };
+    b.onclick = () => { ui('toc-on', false); go(t.page); };
     return b;
   });
   list.replaceChildren(close, ...rows);
@@ -256,11 +257,12 @@ $('page').addEventListener('pointerup', (e) => {
   if (!down || !book) return;
   const dx = e.clientX - down.x, dy = e.clientY - down.y;
   down = null;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) { fullScreen(true); return turn(dx < 0 ? 1 : -1); }
+  fullScreen();
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) return turn(dx < 0 ? 1 : -1);
   if (Math.hypot(dx, dy) > 12) return;
-  if ($('reader').classList.contains('menu-on')) { ui('menu-on', false); fullScreen(true); return; }
+  if ($('reader').classList.contains('menu-on')) return ui('menu-on', false);
   const x = e.clientX / $('page').clientWidth;
-  if (x < 0.3) { fullScreen(true); turn(-1); } else if (x > 0.7) { fullScreen(true); turn(1); } else { ui('menu-on', true); fullScreen(false); }
+  if (x < 0.3) turn(-1); else if (x > 0.7) turn(1); else ui('menu-on', true);
 });
 addEventListener('keydown', (e) => {
   if (!book || $('reader').classList.contains('toc-on')) return;
@@ -280,7 +282,7 @@ addEventListener('resize', () => {
     show(pageOfPiece(i0), i0);
   }, 150);
 });
-$('back').onclick = () => { fullScreen(false); history.back(); };
+$('back').onclick = () => history.back();
 $('contents').onclick = () => contents();
 $('smaller').onclick = () => resize(-1);
 $('bigger').onclick = () => resize(1);

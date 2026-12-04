@@ -229,13 +229,16 @@ function column(list, ink, W, em) {
 
   // clusters of pictures, bits and set-apart lines that lie close together
   const items = [];
+  // (a line of a picture's own: very close to it and within its width, e.g. a screen's top row)
+  const within = (a, b) => a.x0 >= b.x0 - 0.5 * em && a.x1 <= b.x1 + 0.5 * em;
   for (const it of list) {
     const prev = items[items.length - 1];
     const gap = prev ? it.y0 - prev.y1 : Infinity;
-    if (prev && apart(it) && prev.apart && gap < (it.t === 'pic' || prev.t === 'pic' ? 0.8 : 0.5) * em) {
+    const own = prev && gap < 0.6 * em && ((it.t === 'pic' && prev.t === 'line' && within(prev, it)) || (prev.t === 'pic' && it.t === 'line' && within(it, prev)));
+    if (prev && (own || (apart(it) && prev.apart && gap < (it.t === 'pic' || prev.t === 'pic' ? 0.8 : 0.5) * em))) {
       prev.x0 = Math.min(prev.x0, it.x0); prev.x1 = Math.max(prev.x1, it.x1); prev.y1 = Math.max(prev.y1, it.y1);
       prev.n++;
-      if (it.t === 'pic') prev.t = 'pic';
+      if (it.t === 'pic' || own) { prev.t = 'pic'; prev.apart = true; }
       continue;
     }
     items.push({ ...it, apart: apart(it), n: 1 });
@@ -284,7 +287,7 @@ function column(list, ink, W, em) {
     const width = first.x1 - first.x0, mid = (first.x0 + first.x1) / 2 - (left + right) / 2;
     p.align = rest.length || p.full ? 'j' : width < 0.8 * (right - left) && first.x0 > left + em && Math.abs(mid) < 1.5 * em ? 'c' : 'l';
     if (p.align === 'c') { p.ml = 0; p.ind = 0; }
-    p.keep = !rest.length && width < 0.6 * (right - left);                 // a heading: stays with what follows
+    p.keep = !rest.length && !p.full;                                      // a heading (a short line alone): stays with what follows
     const gaps = p.lines.flatMap((l) => l.gaps).sort((a, b) => a - b);
     p.sp = gaps.length ? gaps[gaps.length >> 1] : 0.3 * em;                // the usual space between its words
   }

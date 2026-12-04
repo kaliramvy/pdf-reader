@@ -39,7 +39,7 @@
   body.dark #reader { background: #121212; }
   #page { position: absolute; inset: 0; overflow: hidden; touch-action: none; background: #fff; }
   body.dark #page { filter: invert(0.93) hue-rotate(180deg); }
-  #foot { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 13px; color: #8b949e; pointer-events: none; }
+  #foot { align-self: center; padding: 0 6px; font-size: 15px; color: var(--muted); }
   #menu { display: none; position: absolute; top: 0; left: 0; right: 0; gap: 8px; padding: 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
   #reader.menu-on #menu { display: flex; }
   #menu button { padding: 10px 14px; border: 0; border-radius: 8px; background: var(--soft); }
@@ -65,10 +65,9 @@
 </main>
 <div id="reader">
   <div id="page"><div id="flow" lang="en"></div></div>
-  <div id="foot"></div>
   <div id="menu">
     <button id="back">‹ Books</button><button id="contents">Contents</button>
-    <span class="gap"></span><button class="theme">Dark</button><button id="smaller">A−</button><button id="bigger">A+</button>
+    <span id="foot"></span><span class="gap"></span><button class="theme">Dark</button><button id="smaller">A−</button><button id="bigger">A+</button>
   </div>
   <div id="toc"></div>
 </div>
