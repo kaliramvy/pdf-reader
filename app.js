@@ -169,8 +169,8 @@ async function firstPage(doc) {
   return new Promise((ok) => shot.canvas.toBlob(ok, 'image/jpeg', 0.85));
 }
 
-// the height (points) where many pages have their first (or last) piece: a running head
-// or page number, left out when reading
+// the height (points) where most pages have their first (or last) small piece set apart:
+// a running head or page number, left out when reading
 function repeated(ys, N) {
   const count = new Map();
   for (const y of ys) { const r = Math.round(y); count.set(r, (count.get(r) || 0) + 1); }
@@ -179,7 +179,7 @@ function repeated(ys, N) {
     const near = k + (count.get(y - 1) || 0) + (count.get(y + 1) || 0);
     if (near > most) { most = near; best = y; }
   }
-  return most >= Math.max(3, 0.25 * N) ? best : null;
+  return most >= Math.max(3, 0.5 * N) ? best : null;   // (on most pages: a running head is on nearly all)
 }
 
 // chapters: from the bookmarks (the first level that has at least three), else every 20 pages

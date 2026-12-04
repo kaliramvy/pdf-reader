@@ -122,7 +122,8 @@ async function load(c) {
       const goesOn = i === 0 && open && it.t === 'p' && it.flush;
       if (open && !goesOn) close();
       const m = i === 0 ? mark : '';   // (the page's mark inside its first piece of text or picture)
-      const top = `margin-top:${f(Math.min(2, it.gap / E))}em`;
+      // (the space above a piece, as printed; none above a page's first: it was below the running head)
+      const top = `margin-top:${i === 0 ? 0 : f(Math.min(2, it.gap / E))}em`;
       if (it.t === 'pic') {
         html += `<div class="pic" style="${top}">${m}<img src="${url(it.img)}" style="width:${f((it.x1 - it.x0) / E)}em" alt=""/></div>`;
         return;
@@ -154,7 +155,7 @@ const near = (y, at) => at != null && Math.abs(y - at) <= 2;
 function layout() {
   const page = $('page'), flow = $('flow');
   const W = page.clientWidth, H = page.clientHeight;
-  const side = 0, top = 0, bottom = 0;   // (no margins: the text runs to the screen's edges)
+  const side = 10, top = 8, bottom = 8;   // (small margins)
   Object.assign(flow.style, {
     left: `${side}px`, top: `${top}px`, width: `${W - 2 * side}px`, height: `${H - top - bottom}px`,
     columnWidth: `${W - 2 * side}px`, columnGap: `${2 * side}px`, fontSize: `${size}px`,

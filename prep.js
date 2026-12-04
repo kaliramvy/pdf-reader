@@ -46,13 +46,13 @@ export async function prepPage(doc, n) {
 }
 
 // How many pieces at the top of a page (or its foot) stand apart from the rest: a small
-// group (a running head and its rule, a page number) with a gap of more than a line below
-// it (above it). 0 when there is none.
+// group of single lines and rules (a running head and its rule, a page number) with a gap
+// of more than a line below it (above it). 0 when there is none.
 export function edgeRun(items, body, foot) {
   const seq = foot ? [...items].reverse() : items;
   for (let k = 0; k < Math.min(3, seq.length - 1); k++) {
     const span = foot ? seq[0].y1 - seq[k].y0 : seq[k].y1 - seq[0].y0;
-    if (span > 2.5 * body) return 0;
+    if (span > 1.8 * body || (seq[k].t === 'p' && seq[k].lines.length > 1)) return 0;
     const gap = foot ? seq[k].y0 - seq[k + 1].y1 : seq[k + 1].y0 - seq[k].y1;
     if (gap > body) return k + 1;
   }
