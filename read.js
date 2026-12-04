@@ -85,7 +85,20 @@ export async function readGraphics(page) {
     ink[j] = v < 200 ? 2 : v < 245 ? 1 : 0;
   }
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  // each letter's start, line and size as pdf.js draws it, by line (the text list may
+  // glue an index or a power to its letter: "rt" for rₜ)
+  const glyphs = new Map();
+  ctx.fillText = function (s, x, y) {
+    const m = this.getTransform(), px = parseFloat(/([\d.]+)px/.exec(this.font)?.[1]);
+    if (px && Math.abs(m.b) + Math.abs(m.c) < 0.01 * (Math.abs(m.a) + Math.abs(m.d))) {
+      const base = m.d * y + m.f, line = Math.round(base);
+      if (!glyphs.has(line)) glyphs.set(line, []);
+      glyphs.get(line).push({ x: m.a * x + m.e, base, size: px * Math.abs(m.d) });
+    }
+    return CanvasRenderingContext2D.prototype.fillText.call(this, s, x, y);
+  };
   await page.render({ canvasContext: ctx, viewport: vp, operationsFilter: onlyText }).promise;
+  delete ctx.fillText;
   px = ctx.getImageData(0, 0, w, h).data;
   const textInk = new Uint8Array(w * h);
   for (let i = 0, j = 0; j < textInk.length; i += 4, j++) textInk[j] = Math.min(px[i], px[i + 1], px[i + 2]) < 160 ? 1 : 0;
@@ -103,7 +116,7 @@ export async function readGraphics(page) {
     }
   }
   const fonts = {};
-  return { w, h, ink, textInk, images, fonts, fontOf: (name) => fontStyle(page, name, fonts) };
+  return { w, h, ink, textInk, glyphs, images, fonts, fontOf: (name) => fontStyle(page, name, fonts) };
 }
 
 // Bold, italic, fixed-width (code) and maths fonts, from the font's flags and its

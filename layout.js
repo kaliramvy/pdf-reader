@@ -288,12 +288,14 @@ export function layoutPage(text, gfx, book) {
   // baseline: their true box from the ink
   for (const it of text.items) {
     const f = fontOf(it.font);
-    if (!it.rot && (/cmex|mtex|euex|txex|pxex|esint/i.test(f.name) || (f.math && it.s.trim() === '√'))) inkBox(it, gfx);
+    if (!it.rot && (/cmex|mtex|euex|txex|pxex|esint/i.test(f.name) || (f.math && it.s.trim() === '√'))) { inkBox(it, gfx); it.big = true; }
   }
   let rows = makeRows(text.items);
   for (const r of rows) fixLigatures(r, book.words, fontOf);
   findMissingSymbols(rows, text.items, gfx);
   for (const r of rows) styleRow(r, fontOf);
+  // which bits of maths text shows as printed (the rest become small pictures)
+  for (const r of rows) for (const it of r.items) it.textOk = textOk(it, gfx, fontOf);
   const mathPage = rows.some((r) => r.items.some((it) => it.mathFont)) || rows.reduce((n, r) => n + r.math, 0) >= 3;
   for (const r of rows) r.mathPage = mathPage;
 
@@ -343,6 +345,12 @@ export function layoutPage(text, gfx, book) {
         pics.push({ type: 'pic', kind: 'table', box: { ...g } });
       }
       // otherwise a shaded or framed box around ordinary text or code: keep the text
+      continue;
+    }
+    // a box of paragraphs with no drawing in it but its frame (a framed page, a sidebar):
+    // the text stays text. A box with a cartoon or a chart in it stays one picture.
+    if (sidebar(inside, gfx, body) && !artInside(g, gfx, body).length) {
+      for (const r of inside) r.inBox = g;
       continue;
     }
     const tall = g.bot - g.top, broad = g.x1 - g.x0;
@@ -556,6 +564,45 @@ function grow(box, r) {
   box.top = Math.min(box.top, r.top); box.bot = Math.max(box.bot, r.bot);
 }
 
+// Lines of a paragraph inside a drawn box: three or more one after another, sharing
+// their left or right edge, not printed on a photo.
+function sidebar(inside, gfx, body) {
+  const prose = inside.filter((r) => r.size >= 0.85 * body && r.chars >= 20 && wordShare(r) >= 0.6).sort((a, b) => a.top - b.top);
+  if (prose.length < 3 || prose.reduce((n, r) => n + r.chars, 0) < 120) return false;
+  if (gfx.images.some((b) => prose.some((r) => overlap(r, b) > 0.5 * area(r)))) return false;
+  const share = (k) => prose.filter((r) => Math.abs(r[k] - prose[0][k]) < body).length >= 0.7 * prose.length ||
+    prose.filter((r) => Math.abs(r[k] - prose[prose.length - 1][k]) < body).length >= 0.7 * prose.length;
+  let run = 1, best = 1;
+  for (let k = 1; k < prose.length; k++) { run = prose[k].base - prose[k - 1].base < 1.6 * prose[k].size ? run + 1 : 1; best = Math.max(best, run); }
+  return best >= 3 && (share('x0') || share('x1'));
+}
+
+// The drawings inside a box (a cartoon, a title drawn as a picture, a chart), without the
+// box's frame: its straight lines longer than half the box are taken out first.
+function artInside(g, gfx, body) {
+  const x0 = Math.max(0, Math.floor(g.x0)), y0 = Math.max(0, Math.floor(g.top));
+  const w = Math.min(gfx.w, Math.ceil(g.x1)) - x0, h = Math.min(gfx.h, Math.ceil(g.bot)) - y0;
+  if (w <= 0 || h <= 0) return [];
+  const ink = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) ink[y * w + x] = gfx.ink[(y0 + y) * gfx.w + x0 + x] === 2 ? 2 : 0;
+  const cut = [];
+  for (let y = 0; y < h; y++) for (let x = 0, s = -1; x <= w; x++) {
+    const on = x < w && ink[y * w + x];
+    if (on && s < 0) s = x;
+    else if (!on && s >= 0) { if (x - s > 0.5 * w) for (let k = s; k < x; k++) cut.push(y * w + k); s = -1; }
+  }
+  for (let x = 0; x < w; x++) for (let y = 0, s = -1; y <= h; y++) {
+    const on = y < h && ink[y * w + x];
+    if (on && s < 0) s = y;
+    else if (!on && s >= 0) { if (y - s > 0.5 * h) for (let k = s; k < y; k++) cut.push(k * w + x); s = -1; }
+  }
+  for (const i of cut) ink[i] = 0;
+  // what is left, grouped; a scrap of the frame's rounded corners is too small to keep
+  return mergeBoxes(inkRegions({ w, h, ink }), body)
+    .filter((p) => p.x1 - p.x0 >= body && p.bot - p.top >= body && Math.max(p.x1 - p.x0, p.bot - p.top) >= 2 * body)
+    .map((p) => ({ x0: p.x0 + x0, x1: p.x1 + x0, top: p.top + y0, bot: p.bot + y0 }));
+}
+
 // A figure takes in its labels: text inside it, and short text right beside it
 // (axis numbers, legends), but never a caption or a paragraph.
 function absorb(pic, rows, frame, body) {
@@ -563,7 +610,7 @@ function absorb(pic, rows, frame, body) {
   while (changed) {
     changed = false;
     for (const r of rows) {
-      if (r.kind) continue;
+      if (r.kind || r.inBox) continue;   // (never a box's own text)
       const inside = overlap(r, pic.box) > 0.3 * area(r);
       // (small notes printed beside it may stand a little further off)
       const reach = (r.size < body * 0.92 ? 3 : 1.5) * r.size;
@@ -836,7 +883,9 @@ function buildBlocks(units, frame, book, out) {
       // bold after plain (or plain after bold) once a sentence has ended: a question after its answer
       const restyled = r.bold !== prev.bold && ENDS.test(prev.text);
       const far = lineGap > pitch * em * 1.45 || gap > 0.9 * em;
-      if (bullet || !fits || ended || far || restyled) goOn = false;
+      // (in a box the lines may wrap round a drawing: their left edge moves)
+      const boxed = !!r.inBox && r.inBox === prev.inBox;
+      if (bullet || (!fits && !boxed) || ended || far || restyled) goOn = false;
     }
     if (goOn && para.bodyX == null) para.bodyX = r.x0;
     if (!goOn) {
@@ -880,7 +929,7 @@ function appendRow(block, r, book) {
     if (m && first && !book.hyphens.has((m[1] + '-' + first[0]).toLowerCase())) last.t = last.t.slice(0, -1);
     else if (!/[\s‐-—/-]$/.test(last.t || '')) addSpace(runs);
   }
-  const items = fixAccents(r.items);
+  const items = stackScripts(fixAccents(r.items));
   const pics = mathPieces(items, r.mathPage);
   let prev = null;
   for (const it of items) {
@@ -893,7 +942,9 @@ function appendRow(block, r, book) {
       for (const p of piece) grow(box, p);
       runs.push({ img: box, size: r.size, base: r.base });
     } else {
-      const style = { b: it.bold && !(block.type === 'h' && block.bold), i: it.italic && !(block.type === 'h' && block.italic), m: it.mono, sh: it.shift || null };
+      // (a maths font's letters are printed slanted)
+      const slant = it.italic || (it.mathFont && /[A-Za-zΑ-Ωα-ω]/.test(it.s));
+      const style = { b: it.bold && !(block.type === 'h' && block.bold), i: slant && !(block.type === 'h' && block.italic), m: it.mono, sh: it.shift || null };
       const last = runs[runs.length - 1];
       if (last && !last.img && last.b === style.b && last.i === style.i && last.m === style.m && last.sh === style.sh) last.t += it.s;
       else runs.push({ t: it.s, ...style });
@@ -931,11 +982,26 @@ function fixAccents(items) {
   return out.filter((it) => !it.gone);
 }
 
+// A power and an index printed one above the other (a²ₜ₋ᵢ): written as text, the
+// whole index comes first, then the power (aₜ₋ᵢ²).
+function stackScripts(items) {
+  const out = [];
+  for (let k = 0; k < items.length;) {
+    if (!items[k].shift) { out.push(items[k++]); continue; }
+    let j = k;
+    while (j < items.length && items[j].shift) j++;
+    const run = items.slice(k, j);
+    const stacked = run.some((a) => a.shift === 'sup' && run.some((b) => b.shift === 'sub' && a.x0 < b.x1 && b.x0 < a.x1));
+    out.push(...(stacked ? run.filter((a) => a.shift === 'sub').concat(run.filter((a) => a.shift === 'sup')) : run));
+    k = j;
+  }
+  return out;
+}
+
 // Groups of maths bits in a line: a letter with a power, an index or an accent
-// (x̃ᵗₖ, E[xᵢ], σ²), a symbol with no letter code. Each group becomes one small
-// picture. On a page with maths fonts every piece of maths does (pdf.js glues an
-// index to its letter, "at" for aₜ, so only the picture shows it right). Footnote
-// marks and plain text stay text.
+// (x̃ᵗₖ, E[xᵢ], σ²), a symbol with no letter code. A group that can show as printed
+// (textOk: letters, digits, usual signs, their powers and indices) stays text; any
+// other becomes one small picture. Footnote marks and plain text stay text.
 function mathPieces(items, mathPage) {
   const isVar3 = (it) => isVar(it) || (mathPage && it.italic && /^\s*[A-Za-z]{1,3}\s*$/.test(it.s));
   const strong = (it) => it.shift || it.mathFont || it.garbage || ACCENT.test(it.s) || MATH1.test(it.s) || isVar3(it);
@@ -957,9 +1023,63 @@ function mathPieces(items, mathPage) {
     const scripts = g.some((it) => it.shift);
     const base = g.some((it) => !it.shift && (isVar3(it) || MATH1.test(it.s) || /[A-Za-z]/.test(it.s)));
     const maths = mathPage && g.some((it) => it.mathFont || isVar3(it));
-    if (marked || (scripts && base) || maths) for (const it of g) pics.set(it, g);
+    if (!(marked || (scripts && base) || maths)) continue;
+    // letters, digits and signs with their own powers and indices stay text
+    // (a reader can then fit the line to the page and colour it)
+    if (!marked && g.every((it) => it.textOk) && !twoLevels(g)) continue;
+    for (const it of g) pics.set(it, g);
   }
   return pics;
+}
+
+// A power of a power (eˣ²): only the picture shows it.
+const twoLevels = (g) => g.some((a) => a.shift && g.some((b) => b.shift === a.shift && Math.abs(a.base - b.base) > 0.25 * Math.max(a.size, b.size)));
+
+// Maths text can show as printed: letters, digits, Greek and the usual signs.
+// Not roots, sums, integrals or big brackets, not a symbol font's letters (Symbol's
+// "a" is α), and not a piece with a smaller letter or one off its line: an index or a
+// power the text list glued to its letter ("rt" for rₜ).
+const SAFE = /^[\sA-Za-z0-9Α-Ωα-ωϐϑϕϖϰϱϵ.,;:!?'′″()[\]{}|+\-−=<>≤≥≠≈≡∼≃∝±∓×÷·⋅∗∞∂∇∈∉⊂⊆⊃⊇∪∩→←↔⇒⇔∀∃…⋯%$£/]*$/;
+function textOk(it, gfx, fontOf) {
+  if (it.big || it.garbage || !SAFE.test(it.s)) return false;
+  if (/symbol|dingbat|wingding|zapf/i.test(fontOf(it.font).name) && /[A-Za-z]/.test(it.s)) return false;
+  // (pdf.js may glue the words after an index to it, "α" "0 is a", and may put a space
+  // between a maths font's letters, "QF M onth")
+  if ((it.shift || it.mathFont) && /\S\s+\S/.test(it.s)) return false;
+  if (ruled(it, gfx)) return false;
+  if (it.shift) return true;
+  // (one letter alone hides nothing: a glued index is a second letter)
+  if (it.s.trim().length < 2) return true;
+  return !hidesScript(it, gfx);
+}
+
+// A line drawn just over or under it: a fraction's bar, a bar over a letter, a root's top.
+function ruled(it, gfx) {
+  const s = it.size, x0 = Math.max(0, Math.round(it.x0)), x1 = Math.min(gfx.w - 1, Math.round(it.x1) - 1);
+  if (x1 < x0) return false;
+  const covered = (y) => {
+    if (y < 0 || y >= gfx.h) return false;
+    let n = 0;
+    for (let x = x0; x <= x1; x++) if (gfx.ink[y * gfx.w + x]) n++;
+    return n >= 0.7 * (x1 - x0 + 1);
+  };
+  if (covered(Math.round(it.base - 0.3 * s))) return false;   // (on a shaded ground: can't tell)
+  for (let k = 1; k <= Math.ceil(0.5 * s); k++) if (covered(Math.floor(it.top) - k) || covered(Math.ceil(it.bot) + k - 1)) return true;
+  return false;
+}
+
+// The piece's letters as drawn: one smaller or off the line is a glued index or power.
+// A piece whose letters weren't seen drawn (a font drawn as shapes) stays a picture.
+function hidesScript(it, gfx) {
+  const s = it.size;
+  let seen = false;
+  for (let y = Math.round(it.base - 0.7 * s); y <= Math.round(it.base + 0.5 * s); y++)
+    for (const g of gfx.glyphs?.get(y) || []) {
+      if (g.x < it.x0 - 0.5 || g.x >= it.x1 - 0.5) continue;
+      if (Math.abs(g.size - s) > 0.12 * s || Math.abs(g.base - it.base) > 0.1 * s) return true;
+      seen = true;
+    }
+  return !seen;
 }
 
 function addSpace(runs) {
