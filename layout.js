@@ -943,9 +943,11 @@ function appendRow(block, r, book) {
       for (const p of piece) grow(box, p);
       runs.push({ img: box, size: r.size, base: r.base });
     } else {
-      // (a maths font's letters are printed slanted)
+      // (a maths font's letters are printed slanted; one sign alone is not code: a font
+      // holding only that sign, a book's €, looks fixed-width to pdf.js)
       const slant = it.italic || (it.mathFont && /[A-Za-zΑ-Ωα-ω]/.test(it.s));
-      const style = { b: it.bold && !(block.type === 'h' && block.bold), i: slant && !(block.type === 'h' && block.italic), m: it.mono, sh: it.shift || null };
+      const style = { b: it.bold && !(block.type === 'h' && block.bold), i: slant && !(block.type === 'h' && block.italic),
+        m: it.mono && it.s.trim().length > 1, sh: it.shift || null };
       const last = runs[runs.length - 1];
       if (last && !last.img && last.b === style.b && last.i === style.i && last.m === style.m && last.sh === style.sh) last.t += it.s;
       else runs.push({ t: it.s, ...style });
@@ -969,6 +971,14 @@ function fixAccents(items) {
   const out = items.map((it) => ({ ...it }));
   for (const it of out) {
     if (!it.mathFont) it.s = it.s.replace(/([´¨ˆ˜¯˘˙ˇ˚])([A-Za-z])/g, (m, a, l) => (l + COMBINE[a]).normalize('NFC'));
+  }
+  // an accent ending a piece goes on the letter starting the next, inside the word
+  // ("It ˆ" "o’s lemma": Itô’s lemma)
+  for (let k = 0; k + 1 < out.length; k++) {
+    const a = out[k], b = out[k + 1], m = a.s.match(/[A-Za-z]\s?([´¨ˆ˜¯˘˙ˇ˚])$/);
+    if (!m || a.mathFont || b.mathFont || b.shift || !/^[A-Za-z]/.test(b.s)) continue;
+    a.s = a.s.slice(0, m.index + 1);
+    b.s = (b.s[0] + COMBINE[m[1]]).normalize('NFC') + b.s.slice(1);
   }
   for (let k = 0; k < out.length; k++) {
     const a = out[k];
@@ -1040,7 +1050,7 @@ const twoLevels = (g) => g.some((a) => a.shift && g.some((b) => b.shift === a.sh
 // Not roots, sums, integrals or big brackets, not a symbol font's letters (Symbol's
 // "a" is α), and not a piece with a smaller letter or one off its line: an index or a
 // power the text list glued to its letter ("rt" for rₜ).
-const SAFE = /^[\sA-Za-z0-9Α-Ωα-ωϐϑϕϖϰϱϵ.,;:!?'′″()[\]{}|+\-−=<>≤≥≠≈≡∼≃∝±∓×÷·⋅•∗∞∂∇∈∉⊂⊆⊃⊇∪∩→←↔⇒⇔∀∃…⋯%$£/]*$/;
+const SAFE = /^[\sA-Za-z0-9Α-Ωα-ωϐϑϕϖϰϱϵ.,;:!?'′″()[\]{}|+\-−=<>≤≥≠≈≡∼≃∝±∓×÷·⋅•∗∞∂∇∈∉⊂⊆⊃⊇∪∩→←↔⇒⇔∀∃…⋯%$£€¥/]*$/;
 function textOk(it, gfx, fontOf) {
   if (it.big || it.garbage || !SAFE.test(it.s)) return false;
   if (/symbol|dingbat|wingding|zapf/i.test(fontOf(it.font).name) && /[A-Za-z]/.test(it.s)) return false;

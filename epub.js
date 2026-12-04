@@ -9,8 +9,8 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export const STYLE = `body { margin: 0 0.4em; line-height: 1.45; }
 p { margin: 0.55em 0; text-indent: 0; text-align: justify; -webkit-hyphens: auto; hyphens: auto; }
 body.indented p { margin: 0; text-indent: 1.3em; }
-body.indented p.ni, p.li { text-indent: 0; }
-p.li { margin: 0.3em 0 0.3em 1.3em; text-indent: -1.3em; }
+body.indented p.ni { text-indent: 0; }
+p.li, body.indented p.li { margin: 0.3em 0; padding-left: 1.3em; text-indent: -1.3em; }
 h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1.1em 0 0.5em; text-indent: 0; page-break-after: avoid; }
 pre { font-size: 0.85em; line-height: 1.3; white-space: pre-wrap; margin: 0.7em 0; padding: 0.4em 0.5em; background: #f4f4f4; }
 code { font-size: 0.92em; }

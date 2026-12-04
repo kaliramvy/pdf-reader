@@ -57,7 +57,8 @@ export async function readText(page) {
     const xs = [], ys = [];
     for (const k of [desc * size, asc * size]) for (const t of [0, 1]) { xs.push(m[4] + vx * k + ux * t); ys.push(m[5] + vy * k + uy * t); }
     items.push({
-      s: it.str, x0: rot ? Math.min(...xs) : m[4], x1: rot ? Math.max(...xs) : m[4] + w, base,
+      // (¤: older fonts put the euro sign in its place and still call it ¤)
+      s: it.str.replace(/¤/g, '€'), x0: rot ? Math.min(...xs) : m[4], x1: rot ? Math.max(...xs) : m[4] + w, base,
       top: Math.min(...ys), bot: Math.max(...ys), size,
       font: it.fontName, mono: st.fontFamily === 'monospace', rot,
     });
@@ -174,6 +175,12 @@ export async function cutBox(shot, box, photo) {
   return new Promise((ok) => out.toBlob(ok, photo ? 'image/jpeg' : 'image/png', 0.85));
 }
 
+// Some books' bookmarks and details hold web-page codes for letters ("Black&#8211;Scholes",
+// "&#963;"): the letters themselves.
+export const htmlCodes = (s) => s.replace(/&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos|nbsp);/gi, (m, e) =>
+  e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1))
+    : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }[e.toLowerCase()]);
+
 // The book's bookmarks with the page and height each one points to.
 export async function readOutline(doc) {
   const outline = await doc.getOutline();
@@ -181,7 +188,7 @@ export async function readOutline(doc) {
   async function walk(list, level) {
     for (const o of list || []) {
       const at = await destination(doc, o.dest);
-      if (at) out.push({ title: (o.title || '').trim(), level, ...at });
+      if (at) out.push({ title: htmlCodes(o.title || '').trim(), level, ...at });
       await walk(o.items, level + 1);
     }
   }

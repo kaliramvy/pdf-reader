@@ -4,7 +4,7 @@
 // paragraphs that run on to the next page, splits chapters at the book's
 // bookmarks, and writes each chapter as an XHTML page for the EPUB.
 
-import { readText, readGraphics, renderPage, cutBox, readOutline } from './read.js';
+import { readText, readGraphics, renderPage, cutBox, readOutline, htmlCodes } from './read.js';
 import { makeRows, edgeKey, edgeRows, layoutPage } from './layout.js';
 
 export async function convert(doc, progress) {
@@ -186,9 +186,9 @@ function assemble(pages, outline, book, images, info) {
   }
 
   const indented = flow.filter((b) => b.type === 'p' && b.indent).length > flow.filter((b) => b.type === 'p').length * 0.3;
-  const title = (info.Title && String(info.Title).trim()) || '';
+  const title = (info.Title && htmlCodes(String(info.Title)).trim()) || '';
   for (const c of chapters) c.html = chapterHtml(c, { body, levelOf, indented, title: c.title || title });
-  return { chapters, nav, pageList, images, title, author: (info.Author && String(info.Author).trim()) || '', body };
+  return { chapters, nav, pageList, images, title, author: (info.Author && htmlCodes(String(info.Author)).trim()) || '', body };
 }
 
 // is a chapter start / bookmark at or before this block?
