@@ -38,12 +38,18 @@
   body.reading #reader { display: block; }
   body.dark #reader { background: #121212; }
   #page { position: absolute; inset: 0; overflow: hidden; touch-action: none; background: #fff; }
-  body.dark #page { filter: invert(0.93) hue-rotate(180deg); }
+  /* brightness (the bar's slider): light dims the paper, dark dims the letters; each kept apart */
+  body.dim #page { filter: brightness(var(--bright)); }
+  body.dark #page { filter: invert(0.93) hue-rotate(180deg) brightness(var(--bright, 1)); }
   #foot { align-self: center; padding: 0 6px; font-size: 15px; color: var(--muted); }
   #menu { display: none; position: absolute; top: 0; left: 0; right: 0; gap: 8px; padding: 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
   #reader.menu-on #menu { display: flex; }
   #menu button { padding: 10px 14px; border: 0; border-radius: 8px; background: var(--soft); }
   #menu .gap { flex: 1; }
+  #menu { flex-wrap: wrap; }
+  #menu .bright { flex-basis: 100%; display: flex; align-items: center; gap: 12px; padding: 2px 6px; font-size: 15px; color: var(--muted); }
+  #menu .bright input { flex: 1; height: 32px; accent-color: var(--accent); }
+  #menu .bright span { min-width: 3.2em; text-align: right; }
   #toc { display: none; position: absolute; inset: 0; overflow: auto; background: var(--bg); color: var(--fg); flex-direction: column; }
   #reader.toc-on #toc { display: flex; }
   #toc button { text-align: left; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; }
@@ -68,6 +74,7 @@
   <div id="menu">
     <button id="back">‹ Books</button><button id="contents">Contents</button>
     <span id="foot"></span><span class="gap"></span><button class="theme">Dark</button><button id="smaller">A−</button><button id="bigger">A+</button>
+    <label class="bright">Brightness<input id="bright" type="range" min="30" max="100" step="5"><span id="brightv"></span></label>
   </div>
   <div id="toc"></div>
 </div>

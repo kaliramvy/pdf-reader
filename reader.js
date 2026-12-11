@@ -266,7 +266,7 @@ $('page').addEventListener('pointerup', (e) => {
   if (x < 0.3) turn(-1); else if (x > 0.7) turn(1); else ui('menu-on', true);
 });
 addEventListener('keydown', (e) => {
-  if (!book || $('reader').classList.contains('toc-on')) return;
+  if (!book || $('reader').classList.contains('toc-on') || e.target.closest?.('input')) return;   // (arrows on the slider move it, not the page)
   if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); }
   if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
 });

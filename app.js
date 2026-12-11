@@ -23,7 +23,19 @@ function setTheme(dark) {
   localStorage.setItem('reader:dark', dark ? '1' : '');
   document.querySelector('meta[name="theme-color"]').content = dark ? '#121212' : '#fafbfc';
   for (const b of document.querySelectorAll('.theme')) b.textContent = dark ? 'Light' : 'Dark';
+  setBright(+localStorage.getItem(brightKey()) || 100);
 }
+
+// the pages' brightness, % (light: the paper; dark: the letters), kept for dark and light apart
+const brightKey = () => 'reader:bright:' + (document.body.classList.contains('dark') ? 'dark' : 'light');
+function setBright(v) {
+  document.body.style.setProperty('--bright', v / 100);
+  document.body.classList.toggle('dim', v < 100);
+  $('bright').value = v;
+  $('brightv').textContent = `${v} %`;
+}
+$('bright').oninput = () => { localStorage.setItem(brightKey(), $('bright').value); setBright(+$('bright').value); };
+
 setTheme(!!localStorage.getItem('reader:dark'));
 for (const b of document.querySelectorAll('.theme')) b.onclick = () => setTheme(!document.body.classList.contains('dark'));
 
