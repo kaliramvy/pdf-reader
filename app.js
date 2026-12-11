@@ -23,7 +23,7 @@ function setTheme(dark) {
   localStorage.setItem('reader:dark', dark ? '1' : '');
   document.querySelector('meta[name="theme-color"]').content = dark ? '#121212' : '#fafbfc';
   for (const b of document.querySelectorAll('.theme')) b.textContent = dark ? 'Light' : 'Dark';
-  setBright(+localStorage.getItem(brightKey()) || 100);
+  setBright(+localStorage.getItem(brightKey()) || +$('bright').min);   // (never set: the lowest)
 }
 
 // the pages' brightness, % (light: the paper; dark: the letters), kept for dark and light apart
